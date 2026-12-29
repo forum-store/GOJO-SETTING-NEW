@@ -1,4 +1,5 @@
-name: INFINITE SIGHT V2 - CYBER GOJO APK
+
+name: INFINITE SIGHT - Cyber Gojo APK Build
 
 on:
   workflow_dispatch:
@@ -18,121 +19,83 @@ jobs:
       - name: Checkout Repository
         uses: actions/checkout@v5
 
-      - name: Setup Java 17
+      - name: Setup Java JDK
         uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '17'
 
-      - name: Configure Android SDK
+      - name: Find and Extract Android ZIP
         shell: bash
         run: |
           set -e
 
-          SDK="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          ZIP_FILE=$(find . -maxdepth 2 -type f -iname "*.zip" | head -n 1)
 
-          if [ ! -d "$SDK" ]; then
-            echo "ERROR: Android SDK directory not found"
+          if [ -z "$ZIP_FILE" ]; then
+            echo "ERROR: File ZIP source Android tidak ditemukan!"
             exit 1
           fi
 
-          echo "ANDROID_HOME=$SDK" >> "$GITHUB_ENV"
-          echo "ANDROID_SDK_ROOT=$SDK" >> "$GITHUB_ENV"
-          echo "$SDK/platform-tools" >> "$GITHUB_PATH"
-
-          SDKMANAGER=$(find "$SDK/cmdline-tools" \
-            -type f -name sdkmanager 2>/dev/null | head -n 1)
-
-          if [ -z "$SDKMANAGER" ]; then
-            echo "ERROR: sdkmanager not found"
-            find "$SDK" -maxdepth 5 -type f | head -n 100
-            exit 1
-          fi
-
-          echo "$(dirname "$SDKMANAGER")" >> "$GITHUB_PATH"
-
-          yes | "$SDKMANAGER" --licenses || true
-
-          "$SDKMANAGER" \
-            "platform-tools" \
-            "platforms;android-35" \
-            "build-tools;35.0.0"
-
-      - name: Verify Android SDK
-        run: |
-          sdkmanager --version
-          adb version
-
-      - name: Setup Gradle
-        uses: gradle/actions/setup-gradle@v5
-        with:
-          gradle-version: '8.9'
-
-      - name: Extract Source ZIP
-        shell: bash
-        run: |
-          ZIP=$(find . -maxdepth 5 -type f \
-            -name "Infinite-Sight-Cyber-Gojo-V2-Redesign.zip" \
-            | head -n 1)
-
-          if [ -z "$ZIP" ]; then
-            echo "ERROR: Source ZIP not found"
-            find . -maxdepth 5 -type f
-            exit 1
-          fi
+          echo "Source ZIP: $ZIP_FILE"
 
           mkdir -p extracted
-          unzip -oq "$ZIP" -d extracted
+          unzip -q "$ZIP_FILE" -d extracted
 
-      - name: Locate Android Project
-        id: project
-        shell: bash
-        run: |
-          SETTINGS=$(find extracted -type f \
-            \( -name settings.gradle -o -name settings.gradle.kts \) \
-            | head -n 1)
+          GRADLE_FILE=$(find extracted -type f \( -name "settings.gradle" -o -name "settings.gradle.kts" \) | head -n 1)
 
-          if [ -z "$SETTINGS" ]; then
-            echo "ERROR: settings.gradle not found"
-            find extracted -maxdepth 5 -type f
+          if [ -z "$GRADLE_FILE" ]; then
+            echo "ERROR: settings.gradle tidak ditemukan!"
             exit 1
           fi
 
-          DIR=$(dirname "$SETTINGS")
-          echo "dir=$DIR" >> "$GITHUB_OUTPUT"
-          echo "Project: $DIR"
-          ls -la "$DIR"
+          PROJECT_DIR=$(dirname "$GRADLE_FILE")
+
+          echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
+
+          echo "Project ditemukan: $PROJECT_DIR"
+
+      - name: Setup Gradle Wrapper
+        shell: bash
+        run: |
+          set -e
+          cd "$PROJECT_DIR"
+
+          if [ ! -f "./gradlew" ]; then
+            echo "ERROR: Gradle wrapper tidak ditemukan!"
+            exit 1
+          fi
+
+          chmod +x ./gradlew
 
       - name: Build Debug APK
-        working-directory: ${{ steps.project.outputs.dir }}
         shell: bash
         run: |
-          gradle assembleDebug \
-            --no-daemon \
-            --stacktrace
+          set -e
+          cd "$PROJECT_DIR"
 
-      - name: Find APK
-        id: apk
+          ./gradlew --no-daemon clean assembleDebug
+
+      - name: Prepare APK Artifact
         shell: bash
         run: |
-          APK=$(find extracted -type f \
-            -path "*/app/build/outputs/apk/debug/*.apk" \
-            | head -n 1)
+          set -e
 
-          if [ -z "$APK" ]; then
-            echo "ERROR: APK not generated"
-            find extracted -type f -name "*.apk"
+          APK_PATH="$PROJECT_DIR/app/build/outputs/apk/debug/app-debug.apk"
+
+          if [ ! -f "$APK_PATH" ]; then
+            echo "ERROR: APK tidak ditemukan!"
+            find "$PROJECT_DIR" -type f -name "*.apk"
             exit 1
           fi
 
-          APK="${APK#./}"
-          echo "file=$APK" >> "$GITHUB_OUTPUT"
-          echo "APK found: $APK"
+          mkdir -p artifacts
+          cp "$APK_PATH" "artifacts/INFINITE-SIGHT-CYBER-GOJO.apk"
 
-      - name: Upload APK Artifact
+      - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: INFINITE-SIGHT-CYBER-GOJO-V2
-          path: ${{ steps.apk.outputs.file }}
+          name: INFINITE-SIGHT-CYBER-GOJO-APK
+          path: artifacts/INFINITE-SIGHT-CYBER-GOJO.apk
           if-no-files-found: error
           retention-days: 7
