@@ -28,16 +28,12 @@ jobs:
         shell: bash
         run: |
           set -e
-
           mkdir -p extracted
 
           ZIP_FILE=$(find . -maxdepth 1 -type f -iname "*.zip" | head -n 1)
 
           if [ -n "$ZIP_FILE" ]; then
-            echo "Extracting: $ZIP_FILE"
             unzip -oq "$ZIP_FILE" -d extracted
-          else
-            echo "No ZIP found, checking repository source..."
           fi
 
           SETTINGS=$(find . -type f \
@@ -46,22 +42,40 @@ jobs:
             | head -n 1)
 
           if [ -z "$SETTINGS" ]; then
-            echo "ERROR: settings.gradle not found!"
-            find . -maxdepth 5 -type f
+            echo "ERROR: Gradle project tidak ditemukan!"
             exit 1
           fi
 
           PROJECT_DIR=$(dirname "$SETTINGS")
-
-          echo "Project directory: $PROJECT_DIR"
           echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
 
-      - name: Setup Gradle 8.9
+          echo "Project: $PROJECT_DIR"
+
+      - name: Fix Missing Android Build Import
+        shell: bash
+        run: |
+          set -e
+
+          FILE="$PROJECT_DIR/app/src/main/java/com/tenxo/infinitesight/SightOverlayService.java"
+
+          if [ ! -f "$FILE" ]; then
+            echo "ERROR: SightOverlayService.java tidak ditemukan!"
+            exit 1
+          fi
+
+          if ! grep -q '^import android.os.Build;' "$FILE"; then
+            sed -i '/^package .*;/a import android.os.Build;' "$FILE"
+          fi
+
+          echo "Import Build:"
+          grep -n 'import android.os.Build;' "$FILE"
+
+      - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
 
-      - name: Build APK
+      - name: Build Debug APK
         shell: bash
         run: |
           set -e
@@ -75,12 +89,13 @@ jobs:
           APK="$PROJECT_DIR/app/build/outputs/apk/debug/app-debug.apk"
 
           if [ ! -f "$APK" ]; then
-            echo "ERROR: APK not found!"
+            echo "ERROR: APK tidak ditemukan!"
             find "$PROJECT_DIR" -type f -name "*.apk"
             exit 1
           fi
 
-          echo "APK BUILD SUCCESSFUL"
+          echo "APK berhasil dibuat!"
+          ls -lh "$APK"
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
