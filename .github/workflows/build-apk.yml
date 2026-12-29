@@ -29,7 +29,7 @@ jobs:
         run: |
           set -e
 
-          SDK="/usr/local/lib/android/sdk"
+          SDK="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
 
           if [ ! -d "$SDK" ]; then
             echo "ERROR: Android SDK directory not found"
@@ -49,7 +49,6 @@ jobs:
             exit 1
           fi
 
-          echo "SDKMANAGER=$SDKMANAGER"
           echo "$(dirname "$SDKMANAGER")" >> "$GITHUB_PATH"
 
           yes | "$SDKMANAGER" --licenses || true
@@ -60,9 +59,7 @@ jobs:
             "build-tools;35.0.0"
 
       - name: Verify Android SDK
-        shell: bash
         run: |
-          echo "ANDROID_HOME=$ANDROID_HOME"
           sdkmanager --version
           adb version
 
@@ -84,7 +81,6 @@ jobs:
             exit 1
           fi
 
-          echo "Found: $ZIP"
           mkdir -p extracted
           unzip -oq "$ZIP" -d extracted
 
@@ -103,9 +99,8 @@ jobs:
           fi
 
           DIR=$(dirname "$SETTINGS")
-
           echo "dir=$DIR" >> "$GITHUB_OUTPUT"
-          echo "Android project: $DIR"
+          echo "Project: $DIR"
           ls -la "$DIR"
 
       - name: Build Debug APK
@@ -119,24 +114,25 @@ jobs:
       - name: Find APK
         id: apk
         shell: bash
-        working-directory: ${{ steps.project.outputs.dir }}
         run: |
-          APK=$(find . -type f \
-            -path "*/build/outputs/apk/debug/*.apk" \
+          APK=$(find extracted -type f \
+            -path "*/app/build/outputs/apk/debug/*.apk" \
             | head -n 1)
 
           if [ -z "$APK" ]; then
             echo "ERROR: APK not generated"
+            find extracted -type f -name "*.apk"
             exit 1
           fi
 
+          APK="${APK#./}"
           echo "file=$APK" >> "$GITHUB_OUTPUT"
-          echo "APK generated: $APK"
+          echo "APK found: $APK"
 
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
         with:
           name: INFINITE-SIGHT-CYBER-GOJO-V2
-          path: ${{ steps.project.outputs.dir }}/${{ steps.apk.outputs.file }}
+          path: ${{ steps.apk.outputs.file }}
           if-no-files-found: error
           retention-days: 7
