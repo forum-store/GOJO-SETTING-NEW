@@ -1,4 +1,4 @@
-name: INFINITE SIGHT Android Build
+name: INFINITE SIGHT - Android APK Build
 
 on:
   workflow_dispatch:
@@ -34,48 +34,53 @@ jobs:
           ZIP_FILE=$(find . -maxdepth 1 -type f -iname "*.zip" | head -n 1)
 
           if [ -n "$ZIP_FILE" ]; then
-            echo "ZIP ditemukan: $ZIP_FILE"
+            echo "Extracting: $ZIP_FILE"
             unzip -oq "$ZIP_FILE" -d extracted
           else
-            echo "Tidak ada ZIP. Mencari source langsung..."
+            echo "No ZIP found, checking repository source..."
           fi
 
-          PROJECT_FILE=$(find . -type f \
+          SETTINGS=$(find . -type f \
             \( -name settings.gradle -o -name settings.gradle.kts \) \
             -not -path './.git/*' \
             | head -n 1)
 
-          if [ -z "$PROJECT_FILE" ]; then
-            echo "ERROR: settings.gradle tidak ditemukan!"
-            echo "Isi repository:"
-            find . -maxdepth 4 -type f | head -n 100
+          if [ -z "$SETTINGS" ]; then
+            echo "ERROR: settings.gradle not found!"
+            find . -maxdepth 5 -type f
             exit 1
           fi
 
-          PROJECT_DIR=$(dirname "$PROJECT_FILE")
-          echo "Project ditemukan: $PROJECT_DIR"
+          PROJECT_DIR=$(dirname "$SETTINGS")
+
+          echo "Project directory: $PROJECT_DIR"
           echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
 
-      - name: Setup Gradle
+      - name: Setup Gradle 8.9
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
 
-      - name: Build Debug APK
+      - name: Build APK
+        shell: bash
         run: |
-          gradle --no-daemon -p "$PROJECT_DIR" clean assembleDebug
+          set -e
+          gradle --no-daemon \
+            -p "$PROJECT_DIR" \
+            clean assembleDebug
 
       - name: Verify APK
+        shell: bash
         run: |
           APK="$PROJECT_DIR/app/build/outputs/apk/debug/app-debug.apk"
 
           if [ ! -f "$APK" ]; then
-            echo "ERROR: APK tidak ditemukan!"
+            echo "ERROR: APK not found!"
             find "$PROJECT_DIR" -type f -name "*.apk"
             exit 1
           fi
 
-          echo "APK berhasil dibuat!"
+          echo "APK BUILD SUCCESSFUL"
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
