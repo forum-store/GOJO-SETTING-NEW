@@ -1,5 +1,4 @@
-
-name: INFINITE SIGHT - Cyber Gojo APK
+name: INFINITE SIGHT Android Build
 
 on:
   workflow_dispatch:
@@ -17,78 +16,32 @@ jobs:
 
     steps:
       - name: Checkout Repository
-        uses: actions/checkout@v5
+        uses: actions/checkout@v4
 
-      - name: Setup Java
-        uses: actions/setup-java@v5
+      - name: Setup Java 17
+        uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
 
-      - name: Find Android Project
-        shell: bash
-        run: |
-          set -e
-
-          ZIP_FILE=$(find . -maxdepth 3 -type f -iname "*.zip" | head -n 1)
-
-          if [ -z "$ZIP_FILE" ]; then
-            echo "ERROR: Source ZIP tidak ditemukan"
-            exit 1
-          fi
-
-          mkdir -p extracted
-          unzip -q "$ZIP_FILE" -d extracted
-
-          SETTINGS=$(find extracted -type f \
-            \( -name "settings.gradle" -o -name "settings.gradle.kts" \) \
-            | head -n 1)
-
-          if [ -z "$SETTINGS" ]; then
-            echo "ERROR: settings.gradle tidak ditemukan"
-            exit 1
-          fi
-
-          PROJECT_DIR=$(dirname "$SETTINGS")
-          echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
-
-          echo "Project: $PROJECT_DIR"
-          ls -la "$PROJECT_DIR"
-
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: '8.9'
 
-      - name: Build Android APK
-        shell: bash
-        run: |
-          set -e
-          cd "$PROJECT_DIR"
-
-          gradle --version
-          gradle --no-daemon clean assembleDebug
+      - name: Build Debug APK
+        run: gradle --no-daemon assembleDebug
 
       - name: Check APK
-        shell: bash
         run: |
-          set -e
-
-          APK=$(find "$PROJECT_DIR/app/build/outputs/apk" \
-            -type f -name "*.apk" | head -n 1)
-
-          if [ -z "$APK" ]; then
-            echo "ERROR: APK tidak berhasil dibuat"
+          if [ ! -f app/build/outputs/apk/debug/app-debug.apk ]; then
+            echo "ERROR: APK tidak ditemukan!"
+            find app/build/outputs -type f 2>/dev/null || true
             exit 1
           fi
-
-          mkdir -p artifacts
-          cp "$APK" artifacts/INFINITE-SIGHT-CYBER-GOJO.apk
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: INFINITE-SIGHT-CYBER-GOJO
-          path: artifacts/INFINITE-SIGHT-CYBER-GOJO.apk
+          name: INFINITE-SIGHT-APK
+          path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 7
